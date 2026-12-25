@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>PulseBot — Paper Trading Signal Bot &amp; Voice Alerts</title>
+  <meta name="description" content="Installable PWA paper trading signal bot with RSI (14), EMA (9/21), volatility analysis, voice alerts (en-US / ur-PK), and virtual portfolio tracking. Simulation only.">
+
+  <!-- PWA & Mobile Install Meta -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0c1118">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PulseBot">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+
+  <!-- Crisp Financial Typography (falls back cleanly offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Permanent Top Disclaimer Banner -->
+  <div class="disclaimer-banner" role="alert" aria-live="polite">
+    <svg class="disclaimer-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 6a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 6zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/>
+    </svg>
+    <span>Simulation &amp; Paper Trading Only — Not Financial Advice</span>
+  </div>
+
+  <!-- App Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <img src="./icons/icon.svg" alt="" class="brand-logo" width="32" height="32">
+        <div class="brand-text">
+          <h1>PulseBot</h1>
+          <div class="feed-status" id="feedStatus" title="Current market data source">
+            <span class="status-dot" id="feedDot"></span>
+            <span id="feedLabel">Connecting…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="btnRefresh" class="icon-btn" title="Refresh market data now" aria-label="Refresh market data">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+
+        <button type="button" id="btnInstall" class="install-btn" aria-label="Install app to home screen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <path d="M5 21h14"/>
+          </svg>
+          <span id="btnInstallLabel">Install App</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Asset Selector Tabs -->
+    <section class="pair-strip" aria-label="Trading pair selector">
+      <button type="button" class="pair-tab active" data-symbol="BTCUSDT" id="tab-BTCUSDT">
+        <div class="pair-top">
+          <span class="pair-symbol">BTC/USDT</span>
+          <span class="pair-badge hold" id="badge-BTCUSDT">—</span>
+        </div>
+        <div class="pair-bottom">
+          <span class="pair-price mono" id="price-BTCUSDT">$—</span>
+          <span class="pair-change mono" id="change-BTCUSDT">—</span>
+        </div>
+      </button>
+
+      <button type="button" class="pair-tab" data-symbol="ETHUSDT" id="tab-ETHUSDT">
+        <div class="pair-top">
+          <span class="pair-symbol">ETH/USDT</span>
+          <span class="pair-badge hold" id="badge-ETHUSDT">—</span>
+        </div>
+        <div class="pair-bottom">
+          <span class="pair-price mono" id="price-ETHUSDT">$—</span>
+          <span class="pair-change mono" id="change-ETHUSDT">—</span>
+        </div>
+      </button>
+
+      <button type="button" class="pair-tab" data-symbol="SOLUSDT" id="tab-SOLUSDT">
+        <div class="pair-top">
+          <span class="pair-symbol">SOL/USDT</span>
+          <span class="pair-badge hold" id="badge-SOLUSDT">—</span>
+        </div>
+        <div class="pair-bottom">
+          <span class="pair-price mono" id="price-SOLUSDT">$—</span>
+          <span class="pair-change mono" id="change-SOLUSDT">—</span>
+        </div>
+      </button>
+    </section>
+
+    <!-- Main Dashboard Grid -->
+    <div class="dashboard-grid">
+      <!-- Left Primary Column: Chart + Signal + Indicators -->
+      <div class="col-primary">
+        <!-- Signal Engine Card -->
+        <section class="card signal-card" id="signalCard" aria-labelledby="signalHeading">
+          <div class="signal-header">
+            <div>
+              <p class="eyebrow" id="signalHeading">Live Signal Estimate · <span id="activePairName">BTC/USDT</span></p>
+              <div class="signal-main-row">
+                <span class="signal-direction hold" id="signalDirection">HOLD / NO-TRADE</span>
+                <span class="signal-prob mono" id="signalProb">50%</span>
+              </div>
+            </div>
+            <div class="signal-price-block">
+              <span class="live-price mono" id="livePrice">$—</span>
+              <span class="live-meta mono" id="lastUpdated">Updating…</span>
+            </div>
+          </div>
+
+          <!-- Confidence Gauge with Threshold Marker -->
+          <div class="confidence-meter" aria-label="Signal probability meter">
+            <div class="meter-track">
+              <div class="meter-fill hold" id="meterFill" style="width: 50%"></div>
+              <div class="meter-threshold" id="meterThreshold" style="left: 65%" title="Alert threshold"></div>
+            </div>
+            <div class="meter-labels mono">
+              <span>50%</span>
+              <span id="meterThresholdLabel">Threshold: 65%</span>
+              <span>95%</span>
+            </div>
+          </div>
+
+          <p class="signal-reason" id="signalReason">Initializing technical indicators (EMA 9, EMA 21, RSI 14)…</p>
+
+          <!-- Bot Threshold & Mode Strip -->
+          <div class="signal-controls">
+            <div class="control-group threshold-group">
+              <label for="thresholdSlider" class="control-label">
+                Confidence Threshold <strong class="mono" id="thresholdValue">65%</strong>
+              </label>
+              <input type="range" id="thresholdSlider" min="55" max="85" step="1" value="65">
+            </div>
+
+            <div class="control-group toggle-inline">
+              <label class="switch" for="simModeToggle">
+                <input type="checkbox" id="simModeToggle">
+                <span class="slider-round"></span>
+              </label>
+              <span class="control-label-inline">Simulated Mode</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Candlestick & EMA Chart Card -->
+        <section class="card chart-card" aria-labelledby="chartHeading">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" id="chartHeading">Price &amp; Moving Averages</h2>
+              <div class="chart-legend">
+                <span class="legend-item"><i class="swatch ema9"></i>EMA 9</span>
+                <span class="legend-item"><i class="swatch ema21"></i>EMA 21</span>
+                <span class="legend-item"><i class="swatch bull"></i>Up</span>
+                <span class="legend-item"><i class="swatch bear"></i>Down</span>
+              </div>
+            </div>
+
+            <div class="tf-group" role="group" aria-label="Candle timeframe">
+              <button type="button" class="tf-btn active" data-tf="1m" id="tf-1m">1m</button>
+              <button type="button" class="tf-btn" data-tf="5m" id="tf-5m">5m</button>
+              <button type="button" class="tf-btn" data-tf="15m" id="tf-15m">15m</button>
+              <button type="button" class="tf-btn" data-tf="1h" id="tf-1h">1h</button>
+            </div>
+          </div>
+
+          <div class="chart-wrap" id="chartWrap">
+            <canvas id="priceChart" aria-label="Candlestick chart with EMA 9 and EMA 21"></canvas>
+            <div class="chart-tooltip mono" id="chartTooltip" hidden></div>
+          </div>
+        </section>
+
+        <!-- Technical Indicators Grid -->
+        <section class="metrics-row" aria-label="Technical indicators">
+          <article class="metric-card">
+            <span class="metric-label">RSI (14)</span>
+            <span class="metric-value mono" id="indRsi">—</span>
+            <div class="rsi-bar">
+              <div class="rsi-zone-marker" id="rsiMarker" style="left: 50%"></div>
+            </div>
+            <span class="metric-sub" id="indRsiState">Neutral (30–70)</span>
+          </article>
+
+          <article class="metric-card">
+            <span class="metric-label">EMA (9) Fast</span>
+            <span class="metric-value mono" id="indEma9">—</span>
+            <span class="metric-sub mono" id="indEmaCross">Spread: —</span>
+          </article>
+
+          <article class="metric-card">
+            <span class="metric-label">EMA (21) Slow</span>
+            <span class="metric-value mono" id="indEma21">—</span>
+            <span class="metric-sub" id="indTrendLabel">Trend: —</span>
+          </article>
+
+          <article class="metric-card">
+            <span class="metric-label">Volatility (ATR)</span>
+            <span class="metric-value mono" id="indVol">—</span>
+            <span class="metric-sub" id="indVolLevel">Regime: —</span>
+          </article>
+        </section>
+      </div>
+
+      <!-- Right Secondary Column: Voice Alerts + Paper Trading -->
+      <div class="col-secondary">
+        <!-- Voice Alerts Card -->
+        <section class="card voice-card" aria-labelledby="voiceHeading">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" id="voiceHeading">Voice Alerts</h2>
+              <p class="card-sub">Speaks high-confidence signals (≥ threshold)</p>
+            </div>
+            <label class="switch" for="voiceToggle" title="Toggle spoken signal alerts">
+              <input type="checkbox" id="voiceToggle">
+              <span class="slider-round"></span>
+            </label>
+          </div>
+
+          <div class="voice-controls">
+            <div class="field">
+              <label for="voiceLang">Language Preference</label>
+              <select id="voiceLang" class="select-input">
+                <option value="auto">Auto (en-US / ur-PK)</option>
+                <option value="en-US">English (en-US)</option>
+                <option value="ur-PK">Urdu (ur-PK)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="voiceCooldown">Alert Cooldown</label>
+              <select id="voiceCooldown" class="select-input">
+                <option value="30">30 seconds</option>
+                <option value="60" selected>1 minute</option>
+                <option value="180">3 minutes</option>
+                <option value="300">5 minutes</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="voice-footer">
+            <span class="voice-device-info" id="voiceStatus">Checking speech voices…</span>
+            <button type="button" id="btnTestVoice" class="btn-secondary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+              </svg>
+              Test Voice Alert
+            </button>
+          </div>
+        </section>
+
+        <!-- Paper Trading Card -->
+        <section class="card trade-card" aria-labelledby="tradeHeading">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" id="tradeHeading">Paper Portfolio</h2>
+              <p class="card-sub">Virtual funds only · Instant fill simulation</p>
+            </div>
+            <button type="button" id="btnResetPortfolio" class="text-btn" title="Reset virtual balance to $10,000">Reset $10k</button>
+          </div>
+
+          <div class="portfolio-stats">
+            <div class="stat-box">
+              <span class="stat-label">Total Equity</span>
+              <span class="stat-value mono" id="portEquity">$10,000.00</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Cash (USDT)</span>
+              <span class="stat-value mono" id="portCash">$10,000.00</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Total P&amp;L</span>
+              <span class="stat-value mono neutral" id="portPnl">$0.00 (0.00%)</span>
+            </div>
+          </div>
+
+          <!-- Order Size Selector -->
+          <div class="order-box">
+            <div class="order-size-head">
+              <label for="orderAmount">Order Size (USD)</label>
+              <div class="size-chips">
+                <button type="button" class="chip-btn" data-usd="250" id="chip-250">$250</button>
+                <button type="button" class="chip-btn active" data-usd="1000" id="chip-1000">$1k</button>
+                <button type="button" class="chip-btn" data-pct="25" id="chip-25p">25%</button>
+                <button type="button" class="chip-btn" data-pct="100" id="chip-max">Max</button>
+              </div>
+            </div>
+            <div class="amount-input-wrap">
+              <span class="currency-prefix">$</span>
+              <input type="number" id="orderAmount" class="mono" min="10" step="10" value="1000" inputmode="decimal">
+              <span class="qty-preview mono" id="orderQtyPreview">≈ 0.00000 BTC</span>
+            </div>
+
+            <div class="trade-actions">
+              <button type="button" id="btnBuy" class="btn-buy">
+                Virtual Buy <span id="buyPairShort">BTC</span>
+              </button>
+              <button type="button" id="btnSell" class="btn-sell">
+                Virtual Sell <span id="sellPairShort">BTC</span>
+              </button>
+            </div>
+            <p class="trade-feedback" id="tradeFeedback" role="status" aria-live="polite"></p>
+          </div>
+
+          <!-- Open Positions -->
+          <div class="positions-block">
+            <div class="positions-head">
+              <h3>Open Positions</h3>
+              <span class="mono" id="openPosCount">0 active</span>
+            </div>
+            <div class="positions-list" id="positionsList">
+              <p class="empty-state">No open positions. Use Virtual Buy to simulate an entry.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Signal History & Trade Log -->
+    <section class="card log-card" aria-labelledby="logHeading">
+      <div class="card-header log-header">
+        <div class="log-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected="true" class="log-tab active" data-log="signals" id="logTabSignals">
+            Signal History Log
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="log-tab" data-log="trades" id="logTabTrades">
+            Paper Trade Log
+          </button>
+        </div>
+
+        <div class="accuracy-summary mono" id="accuracySummary">
+          <span class="acc-pill">Win Rate: <strong id="accWinRate">—</strong></span>
+          <span class="acc-pill right">Right: <strong id="accRight">0</strong></span>
+          <span class="acc-pill wrong">Wrong: <strong id="accWrong">0</strong></span>
+          <span class="acc-pill pending">Pending: <strong id="accPending">0</strong></span>
+        </div>
+      </div>
+
+      <div id="signalsLogPanel" class="log-panel">
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Pair</th>
+                <th>Signal</th>
+                <th>Entry</th>
+                <th>Check / Exit</th>
+                <th>Result</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody id="signalLogBody">
+              <tr>
+                <td colspan="7" class="empty-cell">Bot is evaluating live candles. New signals appear here automatically.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tradesLogPanel" class="log-panel" hidden>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Side</th>
+                <th>Pair</th>
+                <th>Quantity</th>
+                <th>Fill Price</th>
+                <th>Value</th>
+                <th>Realized P&amp;L</th>
+              </tr>
+            </thead>
+            <tbody id="tradeLogBody">
+              <tr>
+                <td colspan="7" class="empty-cell">No simulated trades yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="log-footer">
+        <span class="card-sub">Directional signals are graded automatically after 3 market ticks (~30s live or 2 simulated candles) to track accuracy honestly.</span>
+        <button type="button" id="btnClearLogs" class="text-btn">Clear History</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>PulseBot Paper Trading Signal Bot · Educational Simulation Only · Zero real funds, zero brokerage connection, zero financial advice.</p>
+  </footer>
+
+  <!-- Install Guide Modal (used when browser doesn't fire beforeinstallprompt, e.g. iOS Safari or already installed) -->
+  <div class="modal-backdrop" id="installModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+      <div class="modal-head">
+        <h3 id="installModalTitle">Install PulseBot</h3>
+        <button type="button" id="btnCloseModal" class="icon-btn" aria-label="Close install instructions">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="installModalBody">
+        <p>Install this web app directly to your home screen — no APK or app store required.</p>
+        <ul class="install-steps">
+          <li><strong>Android (Chrome):</strong> Tap the <strong>⋮ Menu</strong> button and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+          <li><strong>iPhone / iPad (Safari):</strong> Tap the <strong>Share</strong> icon and choose <strong>Add to Home Screen</strong>.</li>
+          <li><strong>Desktop (Chrome / Edge):</strong> Click the install icon in the address bar.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./indicators.js"></script>
+  <script src="./market-data.js"></script>
+  <script src="./voice.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
